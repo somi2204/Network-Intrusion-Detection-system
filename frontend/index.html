@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>NIDS Model Predictor</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h2>Network Intrusion Detection System (NIDS)</h2>
+    <p>Enter sample feature values (subset used for demo):</p>
+
+    <label>Destination Port</label>
+    <input type="number" id="Destination_Port" value="80">
+
+    <label>Flow Duration</label>
+    <input type="number" id="Flow_Duration" value="50000">
+
+    <label>Total Fwd Packets</label>
+    <input type="number" id="Total_Fwd_Packets" value="10">
+
+    <label>Total Backward Packets</label>
+    <input type="number" id="Total_Backward_Packets" value="8">
+
+    <label>Flow Bytes/s</label>
+    <input type="number" id="Flow_Bytes_per_s" value="1000">
+
+    <label>Select Model:</label>
+    <select id="model">
+      <option value="rf">Random Forest</option>
+      <option value="logistic">Logistic Regression</option>
+      <option value="knn">KNN</option>
+      <option value="mlp">MLP</option>
+      <option value="xgb">XGBoost</option>
+    </select>
+
+    <button onclick="sendPrediction()">Predict</button>
+
+    <div class="output" id="output"></div>
+  </div>
+
+  <script>
+
+let alerts = [];  // To keep latest alert data
+
+const ctx = document.createElement('canvas');
+ctx.id = "alertsChart";
+document.body.appendChild(ctx);
+
+// Setup chart
+const alertChart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: 'Attack Alerts (1 = Attack, 0 = Normal)',
+      data: [],
+      borderColor: 'red',
+      fill: false
+    }]
+  },
+  options: {
+    scales: {
+      y: { min: 0, max: 1 }
+    }
+  }
+});
+
+    async function sendPrediction() {
+      const model = document.getElementById('model').value;
+
+      const data = {
+        "Destination Port": parseFloat(document.getElementById('Destination_Port').value),
+        "Flow Duration": parseFloat(document.getElementById('Flow_Duration').value),
+        "Total Fwd Packets": parseFloat(document.getElementById('Total_Fwd_Packets').value),
+        "Total Backward Packets": parseFloat(document.getElementById('Total_Backward_Packets').value),
+        "Flow Bytes/s": parseFloat(document.getElementById('Flow_Bytes_per_s').value)
+      };
+
+      const response = await fetch(` http://127.0.0.1:5000/predict/${model}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        document.getElementById('output').innerText = 
+            `Prediction: ${result.prediction} | ${result.alert} | ${result.timestamp}`;
+
+        // Update chart
+        alertChart.data.labels.push(new Date().toLocaleTimeString());
+        alertChart.data.datasets[0].data.push(result.prediction);
+        alertChart.update();
+
+        // Limit chart length
+        if (alertChart.data.labels.length > 20) {
+            alertChart.data.labels.shift();
+            alertChart.data.datasets[0].data.shift();
+        }
+    }   else {
+        document.getElementById('output').innerText = `Error: ${result.error}`;
+    }
+}
+  </script>
+</body>
+</html>
+
